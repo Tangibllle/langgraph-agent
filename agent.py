@@ -8,6 +8,7 @@ from langgraph.graph import StateGraph, END
 from langgraph.prebuilt import ToolNode
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.tools import tool
+from langgraph.checkpoint.memory import MemorySaver
 
 # 加载 .env 中的密钥
 load_dotenv()
@@ -53,12 +54,27 @@ def should_continue(state: AgentState):
 workflow.add_conditional_edges("agent", should_continue, {"tools": "tools", END: END})
 workflow.add_edge("tools", "agent")      # 工具执行完，把结果送回 agent 继续思考
 
-app = workflow.compile()
+memory = MemorySaver()
+app = workflow.compile(checkpointer=memory)
 
 if __name__ == "__main__":
-    user_input = "帮我算一下，3456 加 7890 等于多少？"
-    print(f"用户: {user_input}")
-    result = app.invoke({"messages": [HumanMessage(content=user_input)]})
-    # 打印最后一条消息（AI 的最终回答）
-    final = result["messages"][-1]
-    print(f"Agent: {final.content}")
+    config = {"configurable": {"thread_id": "my-agent-1"}}
+    
+    print("有记忆的 Agent 已启动（输入 'quit' 退出，输入 'clear' 清空记忆）")
+    
+    while True:
+        user_input = input("\n你: ")
+        if user_input.lower() == "quit":
+            print("再见！")
+            break
+        if user_input.lower() == "clear":
+            # 换一个 thread_id 就相当于新建会话，清空记忆
+            config = {"configurable": {"thread_id": f"session-{id(user_input)}"}}
+            print("记忆已清空，开始新会话")
+            continue
+        
+        result = app.invoke(
+            {"messages": [HumanMessage(content=user_input)]},
+            config=config
+        )
+        print(f"Agent: {result['messages'][-1].content}")
