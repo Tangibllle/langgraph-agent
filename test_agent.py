@@ -1,6 +1,8 @@
 import pytest
 from langchain_core.messages import HumanMessage  
 from agent import app, add, divide, get_weather
+from unittest.mock import patch, MagicMock
+import agent  
 
 # ==================== 工具函数单元测试 ====================
 
@@ -19,13 +21,40 @@ def test_divide_by_zero():
     result = divide.func(10, 0)
     assert "错误" in result
 
-def test_get_weather_known():
-    result = get_weather.func("北京")
-    assert "25°C" in result
+@patch("agent.requests.get")  
+def test_get_weather_real(mock_get):
+    
+    mock_geo_response = MagicMock()
+    mock_geo_response.json.return_value = [{"lat": 39.9, "lon": 116.4, "local_names": {"zh": "北京"}}]
+    mock_geo_response.raise_for_status = MagicMock()
+    
+    mock_weather_response = MagicMock()
+    mock_weather_response.json.return_value = {
+        "weather": [{"description": "晴"}],
+        "main": {"temp": 25.0, "feels_like": 26.0, "humidity": 40}
+    }
+    mock_weather_response.raise_for_status = MagicMock()
+    
+    mock_get.side_effect = [mock_geo_response, mock_weather_response]
+    
+    with patch.dict("os.environ", {"OPENWEATHER_API_KEY": "test_key"}):
+        result = agent.get_weather.func("北京")
+    
+    assert "晴" in result
+    assert "25.0°C" in result
+    assert "北京" in result
 
-def test_get_weather_unknown():
-    result = get_weather.func("火星")
-    assert "抱歉" in result
+@patch("agent.requests.get")
+def test_get_weather_city_not_found(mock_get):
+    mock_geo_response = MagicMock()
+    mock_geo_response.json.return_value = []   
+    mock_geo_response.raise_for_status = MagicMock()
+    mock_get.return_value = mock_geo_response
+    
+    with patch.dict("os.environ", {"OPENWEATHER_API_KEY": "test_key"}):
+        result = agent.get_weather.func("不存在的城市")
+    
+    assert "没有找到" in result or "抱歉" in result
 
 
 # ==================== Agent 集成测试 ====================

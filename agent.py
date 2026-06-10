@@ -1,4 +1,5 @@
 import os
+import requests
 from dotenv import load_dotenv
 from typing import TypedDict, Annotated
 import operator
@@ -20,14 +21,55 @@ def add(a: int, b: int) -> int:
 
 @tool
 def get_weather(city: str) -> str:
-    """查询指定城市的实时天气。城市名要用中文，比如 '北京'、'上海'。"""
-    # 模拟天气数据（实际开发中这里会调 API）
-    weather_db = {
-        "北京": "晴天，25°C",
-        "上海": "多云，28°C",
-        "广州": "雷阵雨，30°C",
+    """查询指定城市的实时天气。城市名用中文，比如 '北京'、'上海'。"""
+    api_key = os.getenv("OPENWEATHER_API_KEY")
+    if not api_key:
+        return "错误：未配置天气 API Key，请在 .env 中设置 OPENWEATHER_API_KEY"
+
+    geo_url = "http://api.openweathermap.org/geo/1.0/direct"
+    geo_params = {
+        "q": city,
+        "limit": 1,
+        "appid": api_key
     }
-    return weather_db.get(city, f"抱歉，暂时没有 {city} 的天气数据。")
+    try:
+        geo_resp = requests.get(geo_url, params=geo_params, timeout=5)
+        geo_resp.raise_for_status()
+        geo_data = geo_resp.json()
+        if not geo_data:
+            return f"抱歉，没有找到 '{city}' 的天气数据。"
+        
+        lat = geo_data[0]["lat"]
+        lon = geo_data[0]["lon"]
+        local_name = geo_data[0].get("local_names", {}).get("zh", city)
+    except requests.exceptions.RequestException as e:
+        return f"获取城市坐标失败：{str(e)}"
+
+    weather_url = "https://api.openweathermap.org/data/2.5/weather"
+    weather_params = {
+        "lat": lat,
+        "lon": lon,
+        "appid": api_key,
+        "units": "metric",    # 摄氏度
+        "lang": "zh_cn"       # 返回中文描述
+    }
+    try:
+        w_resp = requests.get(weather_url, params=weather_params, timeout=5)
+        w_resp.raise_for_status()
+        w_data = w_resp.json()
+        
+        description = w_data["weather"][0]["description"]
+        temp = w_data["main"]["temp"]
+        feels_like = w_data["main"]["feels_like"]
+        humidity = w_data["main"]["humidity"]
+        
+        return (
+            f"{local_name}当前天气：{description}，"
+            f"温度 {temp:.1f}°C（体感 {feels_like:.1f}°C），"
+            f"湿度 {humidity}%"
+        )
+    except requests.exceptions.RequestException as e:
+        return f"获取天气数据失败：{str(e)}"
 
 @tool
 def divide(a: float, b: float) -> str:
