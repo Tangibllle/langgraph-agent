@@ -21,11 +21,10 @@
 2. 创建 `.env`，填入 DeepSeek&OPENWEATHER API Key
 3. 安装依赖：`pip install -r requirements.txt`
 4. 运行：`python agent.py`
+## 测试运行
+pytest test_agent.py -v
 
 ## Docker 运行
 ```bash
 docker build -t my-agent:latest .
 docker run --rm --memory="256m" --cpus="0.5" --read-only --tmpfs /tmp my-agent:latest
-
-## 测试运行
-pytest test_agent.py -v
